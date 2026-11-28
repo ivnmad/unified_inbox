@@ -295,7 +295,7 @@ class UnifiedInboxImapReader
                 'from' => $this->message_header_value($header, 'from'),
                 'to' => $this->message_header_value($header, 'to'),
                 'cc' => $this->message_header_value($header, 'cc'),
-                'subject' => $this->decode_header_value($header->subject ?? ''),
+                'subject' => $this->message_header_value($header, 'subject'),
                 'date' => (string) ($header->date ?? $header->internaldate ?? ''),
                 'body_html' => $body_html,
             ];

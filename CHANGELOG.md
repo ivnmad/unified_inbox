@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.13] - 2026-11-28
+
+### Fixed
+- Corrected the message-reader subject-header call to use the implemented shared header normalizer. This fixes the fatal undefined-method error that prevented every selected message from opening in v0.1.12.
+- Retained the v0.1.12 sender/recipient normalization, guarded transfer-decoding fallback, and per-message remote-image control.
+
 ## [0.1.12] - 2026-11-28
 
 ### Fixed
