@@ -200,7 +200,8 @@ class unified_inbox extends rcube_plugin
 
         try {
             $reader = new UnifiedInboxImapReader($rc, $account);
-            $message = $reader->fetch_message($uid, 'INBOX');
+            $load_images = (int) rcube_utils::get_input_value('_load_images', rcube_utils::INPUT_GET) === 1;
+            $message = $reader->fetch_message($uid, 'INBOX', $load_images);
             $html .= '<h2>' . rcube::Q($message['subject'] ?: '(no subject)') . '</h2>';
             $html .= '<dl class="unified-message-meta">';
             $html .= '<dt>' . rcube::Q($this->gettext('from')) . '</dt><dd>' . rcube::Q($message['from']) . '</dd>';
@@ -226,6 +227,7 @@ class unified_inbox extends rcube_plugin
         $page = max(1, (int) rcube_utils::get_input_value('_page', rcube_utils::INPUT_GET));
         $selected_account_key = (string) rcube_utils::get_input_value('_account', rcube_utils::INPUT_GET);
         $selected_uid = (int) rcube_utils::get_input_value('_uid', rcube_utils::INPUT_GET);
+        $load_images = (int) rcube_utils::get_input_value('_load_images', rcube_utils::INPUT_GET) === 1;
         $per_page = 50;
         $messages = [];
         $errors = [];
@@ -315,8 +317,15 @@ class unified_inbox extends rcube_plugin
             try {
                 $account = $account_by_key[$selected_account_key];
                 $reader = new UnifiedInboxImapReader($rc, $account);
-                $message = $reader->fetch_message($selected_uid, 'INBOX');
-                $html .= '<div class="unified-reader-toolbar"><a href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . $page . '">Clear selection</a></div>';
+                $message = $reader->fetch_message($selected_uid, 'INBOX', $load_images);
+                $base_url = './?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . $page . '&amp;_account=' . rawurlencode($selected_account_key) . '&amp;_uid=' . $selected_uid;
+                $html .= '<div class="unified-reader-toolbar"><a href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . $page . '">Clear selection</a>';
+                if (!$load_images) {
+                    $html .= ' <span class="hint">Remote images are blocked.</span> <a class="button" href="' . $base_url . '&amp;_load_images=1">Load remote images</a>';
+                } else {
+                    $html .= ' <span class="hint">Remote images loaded for this message.</span>';
+                }
+                $html .= '</div>'; 
                 $html .= '<article class="unified-reader-message">';
                 $html .= '<h2>' . rcube::Q($message['subject'] ?: '(no subject)') . '</h2>';
                 $html .= '<dl class="unified-message-meta">';

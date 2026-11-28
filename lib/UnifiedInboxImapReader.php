@@ -150,25 +150,7 @@ class UnifiedInboxImapReader
 
     private function header_value($header, string $name): string
     {
-        $value = $header->$name ?? '';
-
-        // Roundcube's IMAP parser can expose address headers as arrays of
-        // rcube_address objects. Preserve both the display name and address;
-        // mailto() alone contains only the address and loses encoded names.
-        if (is_array($value)) {
-            $parts = [];
-            foreach ($value as $item) {
-                $part = $this->normalize_header_component($item);
-                if ($part !== '') {
-                    $parts[] = $part;
-                }
-            }
-            $value = implode(', ', $parts);
-        } else {
-            $value = $this->normalize_header_component($value);
-        }
-
-        return trim($value);
+        return $this->message_header_value($header, $name);
     }
 
     /** Convert a scalar or Roundcube address object to decoded header text. */
@@ -176,6 +158,12 @@ class UnifiedInboxImapReader
     {
         if (is_object($value)) {
             $address = method_exists($value, 'mailto') ? (string) $value->mailto() : '';
+            if ($address === '' && isset($value->email) && is_scalar($value->email)) {
+                $address = (string) $value->email;
+            }
+            if ($address === '' && isset($value->address) && is_scalar($value->address)) {
+                $address = (string) $value->address;
+            }
             $name = isset($value->name) && is_scalar($value->name)
                 ? (string) $value->name
                 : '';
@@ -218,7 +206,7 @@ class UnifiedInboxImapReader
     }
 
     /** Fetch one message by account-local UID without changing its flags. */
-    public function fetch_message(int $uid, string $mailbox = 'INBOX'): array
+    public function fetch_message(int $uid, string $mailbox = 'INBOX', bool $load_remote_images = false): array
     {
         if ($uid < 1 || $mailbox !== 'INBOX') {
             throw new InvalidArgumentException('Invalid message reference.');
@@ -286,12 +274,15 @@ class UnifiedInboxImapReader
                     2097152
                 );
                 if (is_string($body)) {
+                    // Some server/library combinations return the transfer-encoded
+                    // payload unchanged. Decode only when it still looks like base64.
+                    $body = $this->decode_transfer_body_if_needed($body, $chosen['encoding'] ?? null, $chosen['type']);
                     $charset = $chosen['charset'] ?: 'UTF-8';
                     if (class_exists('rcube_charset')) {
                         $body = rcube_charset::convert($body, $charset, RCUBE_CHARSET);
                     }
                     if ($chosen['type'] === 'text/html') {
-                        $washer = new rcube_washtml(['allow_remote' => false, 'charset' => RCUBE_CHARSET]);
+                        $washer = new rcube_washtml(['allow_remote' => $load_remote_images, 'charset' => RCUBE_CHARSET]);
                         $body_html = '<div class="unified-message-html">' . $washer->wash($body) . '</div>';
                     } else {
                         $body_html = '<div class="unified-message-plain">' . nl2br(htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, RCUBE_CHARSET)) . '</div>';
@@ -301,9 +292,9 @@ class UnifiedInboxImapReader
 
             return [
                 'uid' => $uid,
-                'from' => $this->decode_header_value($header->from ?? ''),
-                'to' => $this->decode_header_value($header->to ?? ''),
-                'cc' => $this->decode_header_value($header->cc ?? ''),
+                'from' => $this->message_header_value($header, 'from'),
+                'to' => $this->message_header_value($header, 'to'),
+                'cc' => $this->message_header_value($header, 'cc'),
                 'subject' => $this->decode_header_value($header->subject ?? ''),
                 'date' => (string) ($header->date ?? $header->internaldate ?? ''),
                 'body_html' => $body_html,
@@ -359,21 +350,70 @@ class UnifiedInboxImapReader
         }
     }
 
-    private function decode_header_value($value): string
+    /** Read a message header using parsed fields first and raw header fallbacks. */
+    private function message_header_value($header, string $name): string
+    {
+        $value = $header->$name ?? null;
+        $normalized = $this->normalize_header_value($value);
+        if ($normalized !== '') {
+            return $normalized;
+        }
+
+        foreach (['others', 'headers'] as $container) {
+            if (isset($header->$container) && is_array($header->$container)) {
+                foreach ($header->{$container} as $key => $candidate) {
+                    if (strtolower((string) $key) === $name) {
+                        $normalized = $this->normalize_header_value($candidate);
+                        if ($normalized !== '') return $normalized;
+                    }
+                }
+            }
+        }
+
+        $address_field = $name . 'address';
+        if (isset($header->$address_field) && is_scalar($header->$address_field)) {
+            return $this->decode_header_text((string) $header->$address_field);
+        }
+        return '';
+    }
+
+    private function normalize_header_value($value): string
     {
         if (is_array($value)) {
-            $value = implode(', ', array_map(static function ($item) {
-                if (is_object($item) && isset($item->string)) return $item->string;
-                return is_scalar($item) ? (string) $item : '';
-            }, $value));
-        } elseif (is_object($value) && isset($value->string)) {
-            $value = $value->string;
+            $parts = [];
+            foreach ($value as $item) {
+                $part = $this->normalize_header_component($item);
+                if ($part !== '') $parts[] = $part;
+            }
+            return trim(implode(', ', $parts));
         }
-        $value = is_scalar($value) ? (string) $value : '';
-        if (class_exists('rcube_mime')) {
-            $value = rcube_mime::decode_mime_string($value);
-        }
-        return trim(strip_tags($value));
+        return $this->normalize_header_component($value);
     }
+
+    /** Decode transfer encoding only if the IMAP helper returned it untouched. */
+    private function decode_transfer_body_if_needed(string $body, $encoding, string $mime_type): string
+    {
+        $encoding = strtolower(trim((string) $encoding));
+        if (!in_array($encoding, ['base64', '3'], true)) {
+            return $body;
+        }
+        // An already decoded HTML/plain body should never be decoded a second time.
+        if (preg_match('/<\s*(?:!doctype|html|body|table|div|p)\b/i', $body)) {
+            return $body;
+        }
+        $compact = preg_replace('/\s+/', '', $body);
+        if ($compact === '' || !preg_match('/^[A-Za-z0-9+\/=]+$/', $compact)) {
+            return $body;
+        }
+        $decoded = base64_decode($compact, true);
+        if ($decoded === false || $decoded === '') {
+            return $body;
+        }
+        if ($mime_type === 'text/html' && !preg_match('/<\s*(?:!doctype|html|body|table|div|p)\b/i', $decoded)) {
+            return $body;
+        }
+        return $decoded;
+    }
+
 
 }

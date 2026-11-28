@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.12] - 2026-11-28
+
+### Fixed
+- Normalize parsed sender and recipient address objects consistently in both the merged message list and message reader, with fallbacks to alternate Roundcube header representations.
+- Add a guarded fallback for base64 text parts when the IMAP body helper returns transfer-encoded content unchanged; already-decoded content is not decoded again.
+
+### Added
+- Add a per-message **Load remote images** control. Remote images remain blocked by default and are enabled only after an explicit click for the currently selected message.
+
+### Security
+- Continue to pass message HTML through Roundcube's HTML sanitizer in both remote-image modes; no raw message HTML is rendered.
+
+
 ## [0.1.11] - 2026-11-28
 
 ### Fixed
