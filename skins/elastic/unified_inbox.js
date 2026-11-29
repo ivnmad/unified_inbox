@@ -1,11 +1,14 @@
-/** Unified Inbox controls and Gecka ident_switch selector adapter. */
+/*
+ * Integrate Unified Inbox with Gecka ident_switch 5.x without altering Gecka files.
+ */
 $(function () {
-    var $switcher = $('#plugin-ident_switch-account');
+    var $switcher = $('select#ident_switch, select[name="_ident_switch"]').first();
     if ($switcher.length) {
         var sentinel = '__unified_inbox__';
         if (!$switcher.find('option').filter(function () { return this.value === sentinel; }).length) {
             $('<option>', { value: sentinel, text: 'Unified Inbox' }).prependTo($switcher);
         }
+
         var geckaHandler = $switcher[0].onchange;
         $switcher[0].onchange = function (event) {
             if (this.value === sentinel) {
@@ -23,6 +26,15 @@ $(function () {
     });
     $('#unified-select-none').on('click', function () {
         $('#unified-inbox input[name="_accounts[]"]').prop('checked', false);
+    });
+
+    /* Confirm destructive operations via Roundcube/browser confirmation when requested. */
+    $('#unified-inbox').on('click', 'button[data-confirm]', function (event) {
+        var msg = $(this).attr('data-confirm');
+        if (msg && !window.confirm(msg)) {
+            event.preventDefault();
+            return false;
+        }
     });
 });
 

@@ -1,2 +1,12 @@
 <?php
-// No plugin-specific configuration is required for the prototype.
+
+/**
+ * Optional configuration for Unified Inbox.
+ * Copy to config.inc.php to customize defaults.
+ */
+
+// Number of merged messages displayed per page (10 to 100).
+$config['unified_inbox_per_page'] = 50;
+
+// Short-lived per-user session header cache TTL in seconds (0 disables caching).
+$config['unified_inbox_cache_ttl'] = 60;
