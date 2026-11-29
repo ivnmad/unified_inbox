@@ -4,7 +4,7 @@
 
 ### Fixed
 - Add a last-resort raw RFC 5322 header lookup when Roundcube/IMAP parsed header data does not provide a usable sender. The fallback is used consistently in the merged message list and opened-message header, without substituting the receiving account address.
-- Normalize bare angle-bracket sender values such as `<orders@hive.co.uk>` to a readable address.
+- Normalize bare angle-bracket sender values to a readable address.
 - Reduce default paragraph margins inside sanitized HTML messages to limit excess vertical whitespace while retaining the message's own table structure and inline formatting.
 
 ### Security
