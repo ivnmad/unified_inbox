@@ -125,7 +125,7 @@
 #unified-inbox .unified-message-html img { max-width: 100% !important; height: auto !important; }
 #unified-inbox .unified-message-html table { max-width: 100% !important; }
 #unified-inbox .unified-message-html pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-#unified-inbox .unified-message-html p { max-width: 100%; }
+#unified-inbox .unified-message-html p { max-width: 100%; margin-block: .55em; }
 #unified-inbox .unified-message-html iframe,
 #unified-inbox .unified-message-html video,
 #unified-inbox .unified-message-html object,

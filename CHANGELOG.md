@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.14] - 2026-11-29
+
+### Fixed
+- Add a last-resort raw RFC 5322 header lookup when Roundcube/IMAP parsed header data does not provide a usable sender. The fallback is used consistently in the merged message list and opened-message header, without substituting the receiving account address.
+- Normalize bare angle-bracket sender values such as `<orders@hive.co.uk>` to a readable address.
+- Reduce default paragraph margins inside sanitized HTML messages to limit excess vertical whitespace while retaining the message's own table structure and inline formatting.
+
+### Security
+- Continue to sanitize message HTML with Roundcube's `rcube_washtml`; remote images remain blocked unless the user explicitly requests them for that message.
+
 ## [0.1.13] - 2026-11-28
 
 ### Fixed

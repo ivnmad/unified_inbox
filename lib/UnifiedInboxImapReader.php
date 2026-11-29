@@ -100,7 +100,7 @@ class UnifiedInboxImapReader
                     'folder'    => $mailbox,
                     'uid'       => $uid,
                     'timestamp' => $timestamp,
-                    'from'      => $this->header_value($header, 'from'),
+                    'from'      => $this->header_value($header, 'from') ?: $this->raw_header_value($imap, $mailbox, $uid, 'from'),
                     'subject'   => $this->header_value($header, 'subject'),
                     'flags'     => $flags,
                     'seen'      => $seen,
@@ -292,7 +292,7 @@ class UnifiedInboxImapReader
 
             return [
                 'uid' => $uid,
-                'from' => $this->message_header_value($header, 'from'),
+                'from' => $this->message_header_value($header, 'from') ?: $this->raw_header_value($imap, $mailbox, $uid, 'from'),
                 'to' => $this->message_header_value($header, 'to'),
                 'cc' => $this->message_header_value($header, 'cc'),
                 'subject' => $this->message_header_value($header, 'subject'),
@@ -375,6 +375,45 @@ class UnifiedInboxImapReader
             return $this->decode_header_text((string) $header->$address_field);
         }
         return '';
+    }
+
+    /**
+     * Last-resort sender/header fallback using the raw RFC 5322 header block.
+     * Some IMAP servers or parser representations expose a blank parsed `from`
+     * property even though the original message contains a valid From field.
+     */
+    private function raw_header_value($imap, string $mailbox, int $uid, string $name): string
+    {
+        if (!method_exists($imap, 'fetchPartHeader')) {
+            return '';
+        }
+
+        $raw = $imap->fetchPartHeader($mailbox, $uid, true);
+        if (!is_string($raw) || $raw === '') {
+            return '';
+        }
+
+        // Unfold continuation lines before extracting the requested field.
+        $unfolded = preg_replace("/\\r?\\n[\\t ]+/", ' ', $raw);
+        if (!preg_match('/(?:^|\\r?\\n)' . preg_quote($name, '/') . ':\\s*([^\\r\\n]*)/i', $unfolded, $match)) {
+            return '';
+        }
+
+        $value = trim($match[1]);
+        if ($value === '') {
+            return '';
+        }
+
+        if (class_exists('rcube_mime')) {
+            $value = rcube_mime::decode_mime_string($value);
+        }
+        $value = trim($value);
+        // Normalize the common bare-angle-address form: <user@example.test>.
+        if (preg_match('/^<([^<>]+)>$/', $value, $address)) {
+            return trim($address[1]);
+        }
+
+        return $value;
     }
 
     private function normalize_header_value($value): string
