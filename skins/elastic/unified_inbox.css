@@ -1,5 +1,5 @@
 /*
- * Unified Inbox - Native Roundcube Elastic skin integration.
+ * Unified Inbox - Native Roundcube Elastic skin integration (v0.2.1).
  */
 
 /* Preferences screen */
@@ -11,9 +11,9 @@
 
 /* Native Elastic 3-pane Unified Mail workspace */
 .unified-elastic-sidebar .unified-sidebar-accounts {
-    margin-top: 1rem;
+    margin-top: .75rem;
     padding-top: .75rem;
-    border-top: 1px solid var(--border-color, #ddd);
+    border-top: 1px solid var(--border-color, #d4dbdf);
 }
 
 .unified-sidebar-section-head {
@@ -40,20 +40,24 @@
     white-space: nowrap;
 }
 
-.unified-elastic-list .searchbar {
+.unified-searchbar {
     display: flex;
     align-items: center;
     gap: .35rem;
     padding: .45rem .65rem;
-    border-bottom: 1px solid var(--border-color, #e0e0e0);
+    border-bottom: 1px solid var(--border-color, #d4dbdf);
+    background: var(--listing-header-bg, transparent);
 }
 
-.unified-elastic-list .searchbar input[type="search"] {
+.unified-searchbar input[type="search"] {
     flex: 1 1 auto;
     min-width: 0;
     padding: .3rem .55rem;
-    border: 1px solid var(--border-color, #ccc);
+    border: 1px solid var(--border-color, #ced4da);
     border-radius: .25rem;
+    background: var(--body-bg, #fff);
+    color: inherit;
+    font-size: .85rem;
 }
 
 .unified-inline-alert {
@@ -137,31 +141,39 @@
     align-items: center;
     justify-content: space-between;
     gap: .5rem;
-    padding: .5rem .75rem;
-    border-top: 1px solid var(--border-color, #e0e0e0);
+    padding: .4rem .75rem;
     font-size: .82rem;
 }
 
-.unified-elastic-content .toolbar.menu {
+.unified-elastic-content > .header {
+    justify-content: flex-start !important;
+}
+
+.unified-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: .35rem;
-    padding: .35rem .5rem;
+    flex: 1 1 auto;
+    overflow-x: auto;
 }
 
-.unified-inline-form {
+.unified-toolbar form.unified-inline-form {
     display: inline-flex;
     align-items: center;
     gap: .25rem;
     margin: 0;
 }
 
-.unified-inline-form select {
-    padding: .25rem .4rem;
-    border: 1px solid var(--border-color, #ccc);
-    border-radius: .25rem;
-    font-size: .82rem;
+.unified-toolbar .button {
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    line-height: 1.4;
+}
+
+.unified-toolbar-textbtn {
+    white-space: nowrap;
 }
 
 .unified-reader-empty {
@@ -212,6 +224,5 @@
 .unified-reply-wrap { padding: 1.25rem 1.4rem; max-width: 56rem; }
 .unified-reply-grid { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .75rem; }
 .unified-reply-grid label { display: grid; grid-template-columns: 5rem 1fr; align-items: center; gap: .5rem; font-size: .875rem; }
-.unified-reply-grid input { width: 100%; padding: .4rem .55rem; border: 1px solid var(--border-color, #ccc); border-radius: .25rem; box-sizing: border-box; }
-.unified-reply-body textarea { width: 100%; padding: .65rem; border: 1px solid var(--border-color, #ccc); border-radius: .25rem; font-family: inherit; font-size: .9rem; box-sizing: border-box; }
+.unified-reply-body textarea { width: 100%; font-size: .9rem; box-sizing: border-box; }
 .unified-reply-actions { margin-top: .75rem; display: flex; gap: .5rem; }

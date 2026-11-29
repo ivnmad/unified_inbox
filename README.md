@@ -27,7 +27,8 @@ An independent Roundcube plugin that provides a Thunderbird-style **Unified Inbo
    ```
 2. Extract `unified_inbox` into `/var/www/html/roundcube/plugins/unified_inbox`:
    ```bash
-   sudo tar -xzf unified_inbox-0.2.0.tar.gz -C /var/www/html/roundcube/plugins/
+   sudo rm -rf /var/www/html/roundcube/plugins/unified_inbox
+   sudo tar -xzf unified_inbox-0.2.1.tar.gz -C /var/www/html/roundcube/plugins/
    sudo chown -R www-data:www-data /var/www/html/roundcube/plugins/unified_inbox
    ```
 3. Run PHP syntax checks across every plugin file:

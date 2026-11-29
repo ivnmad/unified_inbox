@@ -6,7 +6,7 @@
  * Independent Roundcube plugin working alongside Gecka ident_switch without
  * modifying Gecka tables or Roundcube core files.
  *
- * @version 0.2.0
+ * @version 0.2.1
  * @license GPL-3.0-or-later
  */
 require_once __DIR__ . '/lib/UnifiedInboxAccountProvider.php';
@@ -20,7 +20,7 @@ class unified_inbox extends rcube_plugin
 
     private const UNIFIED_FOLDERS = [
         'inbox'   => ['label' => 'folder_inbox',   'icon' => 'inbox'],
-        'unread'  => ['label' => 'folder_unread',  'icon' => 'unread'],
+        'unread'  => ['label' => 'folder_unread',  'icon' => 'collection unread'],
         'flagged' => ['label' => 'folder_flagged', 'icon' => 'flagged'],
         'sent'    => ['label' => 'folder_sent',    'icon' => 'sent'],
         'trash'   => ['label' => 'folder_trash',   'icon' => 'trash'],
@@ -30,7 +30,13 @@ class unified_inbox extends rcube_plugin
     {
         $this->load_config();
         $this->add_texts('localization/', true);
-        $this->include_stylesheet('skins/elastic/unified_inbox.css');
+
+        $skin_path = $this->local_skin_path();
+        if (file_exists(__DIR__ . '/' . $skin_path . '/unified_inbox.css')) {
+            $this->include_stylesheet($skin_path . '/unified_inbox.css');
+        } else {
+            $this->include_stylesheet('skins/elastic/unified_inbox.css');
+        }
 
         $this->register_action('plugin.unified_inbox', [$this, 'action']);
         $this->register_action('plugin.unified_inbox_message', [$this, 'message_action']);
@@ -239,7 +245,6 @@ class unified_inbox extends rcube_plugin
         $rc = rcmail::get_instance();
         $this->register_handler('plugin.unified_inbox_body', [$this, 'page_body']);
         $this->register_handler('plugin.body', [$this, 'page_body']);
-        $this->include_script('skins/elastic/unified_inbox.js');
         $rc->output->set_pagetitle($title);
 
         if ($use_elastic_shell && $this->has_elastic_template($rc)) {
@@ -252,7 +257,17 @@ class unified_inbox extends rcube_plugin
     private function has_elastic_template(rcmail $rc): bool
     {
         $skin = (string) $rc->config->get('skin', 'elastic');
-        return file_exists(__DIR__ . '/skins/' . $skin . '/templates/unified_inbox.html');
+        if (file_exists(__DIR__ . '/skins/' . $skin . '/templates/unified_inbox.html')) {
+            return true;
+        }
+        $extends = (array) ($rc->output->get_env('skin_extends') ?? []);
+        foreach ($extends as $parent_skin) {
+            if (file_exists(__DIR__ . '/skins/' . $parent_skin . '/templates/unified_inbox.html')) {
+                return true;
+            }
+        }
+        return file_exists(__DIR__ . '/skins/elastic/templates/unified_inbox.html')
+            && stripos($skin, 'elastic') !== false;
     }
 
     /** Save selected account keys to this Roundcube user's preferences. */
@@ -480,11 +495,12 @@ class unified_inbox extends rcube_plugin
         // 1. Left Sidebar (#layout-sidebar) matching Elastic's mail.html
         $html = '<div id="layout-sidebar" class="listbox unified-elastic-sidebar" role="navigation" aria-label="Unified folders">';
         $html .= '<div class="header">';
+        $html .= '<a class="button icon back-list-button" href="#back"><span class="inner">Back</span></a>';
         // Gecka ident_switch locates .header-title.username in Elastic and replaces it with #ident-switch-wrapper.
         $html .= '<span class="header-title username">' . rcube::Q($rc->user->get_username()) . '</span>';
         $html .= '</div>';
         $html .= '<div id="folderlist-content" class="scroller">';
-        $html .= '<div id="mailboxlist-container"><ul id="mailboxlist" class="treelist listing iconized">';
+        $html .= '<div id="mailboxlist-container"><ul id="mailboxlist" class="treelist listing folderlist">';
         foreach (self::UNIFIED_FOLDERS as $fkey => $fmeta) {
             $active = $folder === $fkey ? ' selected' : '';
             $furl = './?_task=mail&amp;_action=plugin.unified_inbox&amp;_folder=' . $fkey
@@ -513,14 +529,16 @@ class unified_inbox extends rcube_plugin
         $html .= '</ul></div></div></div>';
 
         // 2. Message List Column (#layout-list) matching Elastic's mail.html
-        $html .= '<div id="layout-list" class="listbox unified-elastic-list">';
-        $html .= '<div class="header">';
+        $list_selected = $selected_message ? '' : ' selected';
+        $html .= '<div id="layout-list" class="listbox unified-elastic-list' . $list_selected . '">';
+        $html .= '<div id="messagelist-header" class="header">';
+        $html .= '<a class="button icon task-menu-button" href="#menu"><span class="inner">Menu</span></a>';
+        $html .= '<a class="button icon back-sidebar-button folders" href="#sidebar"><span class="inner">Folders</span></a>';
         $html .= '<span class="header-title">' . rcube::Q($folder_title) . '</span>';
-        $html .= '<div class="toolbar menu" role="toolbar">';
-        $html .= '<a class="refresh" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_refresh=1' . $filter_qs . '" title="' . rcube::Q($this->gettext('refresh')) . '"><span class="inner">' . rcube::Q($this->gettext('refresh')) . '</span></a>';
-        $html .= '</div></div>';
+        $html .= '<a class="button icon toolbar-button refresh" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_refresh=1' . $filter_qs . '" title="' . rcube::Q($this->gettext('refresh')) . '"><span class="inner">' . rcube::Q($this->gettext('refresh')) . '</span></a>';
+        $html .= '</div>';
 
-        $html .= '<form method="get" action="./" class="searchbar menu">';
+        $html .= '<form method="get" action="./" class="unified-searchbar">';
         $html .= '<input type="hidden" name="_task" value="mail">';
         $html .= '<input type="hidden" name="_action" value="plugin.unified_inbox">';
         $html .= '<input type="hidden" name="_folder" value="' . rcube::Q($folder) . '">';
@@ -528,9 +546,9 @@ class unified_inbox extends rcube_plugin
             $html .= '<input type="hidden" name="_filter_account" value="' . rcube::Q($filter_account) . '">';
         }
         $html .= '<input type="search" name="_q" value="' . rcube::Q($search_query) . '" placeholder="' . rcube::Q($this->gettext('search_placeholder')) . '">';
-        $html .= '<button type="submit" class="button">' . rcube::Q($this->gettext('apply_filters')) . '</button>';
+        $html .= '<button type="submit" class="btn btn-sm btn-secondary">' . rcube::Q($this->gettext('apply_filters')) . '</button>';
         if ($search_query !== '') {
-            $html .= '<a class="button" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_folder=' . $folder . ($filter_account !== '' ? '&amp;_filter_account=' . rawurlencode($filter_account) : '') . '">' . rcube::Q($this->gettext('clear_filters')) . '</a>';
+            $html .= '<a class="btn btn-sm btn-link" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_folder=' . $folder . ($filter_account !== '' ? '&amp;_filter_account=' . rawurlencode($filter_account) : '') . '">' . rcube::Q($this->gettext('clear_filters')) . '</a>';
         }
         $html .= '</form>';
 
@@ -579,18 +597,19 @@ class unified_inbox extends rcube_plugin
 
         $html .= '<div class="footer pagenav">';
         if ($page > 1) {
-            $html .= '<a class="button prevpage" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . ($page - 1) . $filter_qs . '">' . rcube::Q($this->gettext('previous')) . '</a> ';
+            $html .= '<a class="btn btn-sm btn-secondary prevpage" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . ($page - 1) . $filter_qs . '">' . rcube::Q($this->gettext('previous')) . '</a> ';
         }
         if ($total_loaded > $page * $per_page) {
-            $html .= '<a class="button nextpage" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . ($page + 1) . $filter_qs . '">' . rcube::Q($this->gettext('next')) . '</a>';
+            $html .= '<a class="btn btn-sm btn-secondary nextpage" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . ($page + 1) . $filter_qs . '">' . rcube::Q($this->gettext('next')) . '</a>';
         }
         $html .= '<span class="count-display">' . rcube::Q($folder_title) . ' · ' . $total_loaded . '</span>';
         $html .= '</div></div>';
 
         // 3. Reading / Action / Reply Pane (#layout-content) matching Elastic's mail.html
-        $html .= '<div id="layout-content" class="unified-elastic-content" role="main">';
+        $content_selected = $selected_message ? ' selected' : '';
+        $html .= '<div id="layout-content" class="unified-elastic-content' . $content_selected . '" role="main">';
         if (!$selected_message) {
-            $html .= '<div class="header"><span class="header-title">' . rcube::Q($folder_title) . '</span></div>';
+            $html .= '<div class="header"><a class="button icon back-list-button" href="#back"><span class="inner">Back</span></a><span class="header-title">' . rcube::Q($folder_title) . '</span></div>';
             $html .= '<div class="scroller unified-reader-empty"><span class="hint">' . rcube::Q($this->gettext('select_message_hint')) . '</span></div>';
         } elseif ($is_reply_view) {
             $html .= $this->render_reply_pane($rc, $account_by_key[$selected_account_key], $selected_uid, $selected_mbox, $folder, $page, $reply_all);
@@ -624,17 +643,20 @@ class unified_inbox extends rcube_plugin
                 . '&amp;_mbox=' . rawurlencode($mailbox)
                 . '&amp;_uid=' . $uid . $filter_qs;
 
-            $html = '<div class="header"><div id="mailtoolbar" class="toolbar menu" role="toolbar">';
-            $html .= '<a class="button reply" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '">' . rcube::Q($this->gettext('reply')) . '</a>';
-            $html .= '<a class="button reply-all" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_all=1&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '">' . rcube::Q($this->gettext('reply_all')) . '</a>';
+            $html = '<div class="header" role="toolbar">';
+            $html .= '<a class="button icon back-list-button" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . $page . $filter_qs . '"><span class="inner">Back</span></a>';
+            $html .= '<div id="mailtoolbar" class="toolbar menu unified-toolbar" role="toolbar">';
+            $html .= '<a class="button reply" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '"><span class="inner">' . rcube::Q($this->gettext('reply')) . '</span></a>';
+            $html .= '<a class="button reply-all" href="./?_task=mail&amp;_action=plugin.unified_inbox_reply&amp;_all=1&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '"><span class="inner">' . rcube::Q($this->gettext('reply_all')) . '</span></a>';
 
             $seen_op = !empty($message['seen']) ? 'mark_unread' : 'mark_read';
             $seen_label = !empty($message['seen']) ? $this->gettext('mark_unread') : $this->gettext('mark_read');
-            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $seen_op, $seen_label);
+            $seen_cls = !empty($message['seen']) ? 'unread' : 'read';
+            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $seen_op, $seen_label, $seen_cls);
 
             $flag_op = !empty($message['flagged']) ? 'unflag' : 'flag';
             $flag_label = !empty($message['flagged']) ? $this->gettext('unflag') : $this->gettext('flag');
-            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $flag_op, $flag_label);
+            $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, $flag_op, $flag_label, 'flag');
 
             if (count($folders) > 1) {
                 $html .= '<form method="post" action="./?_task=mail&amp;_action=plugin.unified_inbox_op" class="unified-inline-form">';
@@ -646,22 +668,21 @@ class unified_inbox extends rcube_plugin
                 $html .= '<input type="hidden" name="_page" value="' . $page . '">';
                 $html .= '<input type="hidden" name="_filter_account" value="' . rcube::Q($filter_account) . '">';
                 $html .= '<input type="hidden" name="_op" value="move">';
-                $html .= '<select name="_target_mbox" aria-label="' . rcube::Q($this->gettext('move_to')) . '">';
+                $html .= '<select name="_target_mbox" class="custom-select custom-select-sm" aria-label="' . rcube::Q($this->gettext('move_to')) . '">';
                 foreach ($folders as $target) {
                     if (strcasecmp($target, $mailbox) === 0) {
                         continue;
                     }
                     $html .= '<option value="' . rcube::Q($target) . '">' . rcube::Q($target) . '</option>';
                 }
-                $html .= '</select><button type="submit" class="button">' . rcube::Q($this->gettext('move')) . '</button></form>';
+                $html .= '</select><button type="submit" class="btn btn-sm btn-outline-secondary">' . rcube::Q($this->gettext('move')) . '</button></form>';
             }
 
             $html .= $this->op_form($token, $account['key'], $uid, $mailbox, $folder, $page, $filter_account, 'delete', $this->gettext('delete'), 'delete');
 
             if (!$load_images) {
-                $html .= '<a class="button" href="' . $base_url . '&amp;_load_images=1">' . rcube::Q($this->gettext('load_images')) . '</a>';
+                $html .= '<a class="btn btn-sm btn-outline-secondary unified-toolbar-textbtn" href="' . $base_url . '&amp;_load_images=1">' . rcube::Q($this->gettext('load_images')) . '</a>';
             }
-            $html .= '<a class="button" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_page=' . $page . $filter_qs . '">' . rcube::Q($this->gettext('clear_selection')) . '</a>';
             $html .= '</div></div>';
 
             $html .= '<div id="message-content" class="scroller"><article class="unified-reader-message">';
@@ -711,9 +732,8 @@ class unified_inbox extends rcube_plugin
             ? $account['identity_name'] . ' <' . $account['email'] . '>'
             : $account['email'];
 
-        $html = '<div class="header"><span class="header-title">'
-            . rcube::Q($reply_all ? $this->gettext('reply_all') : $this->gettext('reply'))
-            . '</span></div>';
+        $html = '<div class="header"><a class="button icon back-list-button" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '"><span class="inner">Back</span></a>'
+            . '<span class="header-title">' . rcube::Q($reply_all ? $this->gettext('reply_all') : $this->gettext('reply')) . '</span></div>';
         $html .= '<div class="scroller unified-reply-wrap">';
         $html .= '<p class="hint">' . rcube::Q($this->gettext('reply_identity_note')) . ' <strong>' . rcube::Q($from_display) . '</strong></p>';
         $html .= '<form method="post" action="./?_task=mail&amp;_action=plugin.unified_inbox_reply" class="unified-reply-form">';
@@ -727,13 +747,13 @@ class unified_inbox extends rcube_plugin
         $html .= '<input type="hidden" name="_references" value="' . rcube::Q($ctx['references']) . '">';
 
         $html .= '<div class="unified-reply-grid">';
-        $html .= '<label><span>' . rcube::Q($this->gettext('from')) . '</span><input type="text" readonly="readonly" value="' . rcube::Q($from_display) . '"></label>';
-        $html .= '<label><span>To</span><input type="text" name="_to" required="required" value="' . rcube::Q($ctx['to']) . '"></label>';
-        $html .= '<label><span>Cc</span><input type="text" name="_cc" value="' . rcube::Q($ctx['cc']) . '"></label>';
-        $html .= '<label><span>' . rcube::Q($this->gettext('subject')) . '</span><input type="text" name="_subject" required="required" value="' . rcube::Q($ctx['subject']) . '"></label>';
+        $html .= '<label><span>' . rcube::Q($this->gettext('from')) . '</span><input type="text" class="form-control form-control-sm" readonly="readonly" value="' . rcube::Q($from_display) . '"></label>';
+        $html .= '<label><span>To</span><input type="text" class="form-control form-control-sm" name="_to" required="required" value="' . rcube::Q($ctx['to']) . '"></label>';
+        $html .= '<label><span>Cc</span><input type="text" class="form-control form-control-sm" name="_cc" value="' . rcube::Q($ctx['cc']) . '"></label>';
+        $html .= '<label><span>' . rcube::Q($this->gettext('subject')) . '</span><input type="text" class="form-control form-control-sm" name="_subject" required="required" value="' . rcube::Q($ctx['subject']) . '"></label>';
         $html .= '</div>';
 
-        $html .= '<div class="unified-reply-body"><textarea name="_body" rows="14">' . rcube::Q($ctx['quoted_body']) . '</textarea></div>';
+        $html .= '<div class="unified-reply-body"><textarea class="form-control" name="_body" rows="14">' . rcube::Q($ctx['quoted_body']) . '</textarea></div>';
         $html .= '<div class="unified-reply-actions">';
         $html .= '<button type="submit" class="btn btn-primary button mainaction">' . rcube::Q($this->gettext('send_reply')) . '</button> ';
         $html .= '<a class="btn btn-secondary button" href="./?_task=mail&amp;_action=plugin.unified_inbox&amp;_folder=' . rawurlencode($folder) . '&amp;_page=' . $page . '&amp;_account=' . rawurlencode($account['key']) . '&amp;_mbox=' . rawurlencode($mailbox) . '&amp;_uid=' . $uid . '">' . rcube::Q($this->gettext('cancel')) . '</a>';
@@ -764,8 +784,8 @@ class unified_inbox extends rcube_plugin
             . '<input type="hidden" name="_page" value="' . $page . '">'
             . '<input type="hidden" name="_filter_account" value="' . rcube::Q($filter_account) . '">'
             . '<input type="hidden" name="_op" value="' . rcube::Q($op) . '">'
-            . '<button type="submit" class="' . $btn_class . '"'
+            . '<button type="submit" class="' . $btn_class . '" title="' . rcube::Q($label) . '"'
             . ($op === 'delete' ? ' data-confirm="' . rcube::Q($this->gettext('confirm_delete')) . '"' : '')
-            . '>' . rcube::Q($label) . '</button></form>';
+            . '><span class="inner">' . rcube::Q($label) . '</span></button></form>';
     }
 }

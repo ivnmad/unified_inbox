@@ -4,6 +4,14 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-11-29
+
+### Fixed
+- Integrated Unified Inbox into Roundcube Elastic's native 4-pane mail shell (`#layout-sidebar`, `#layout-list`, `#layout-content`) via `skins/elastic/templates/unified_inbox.html`, including support for Elastic child skins via `skin_extends`.
+- Restored and hardened `Unified Inbox` inside Gecka `ident_switch`'s `#plugin-ident_switch-account` dropdown using capture-phase `change` interception so it works regardless of plugin load order in `$config['plugins']`.
+- Removed obsolete `templates/plugin.html` and avoided duplicate `unified_inbox.js` inclusion.
+- Added unified virtual folders (`Unified Inbox`, `Unread`, `Flagged`, `Sent`, `Trash`) and sidebar account filtering.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
@@ -21,8 +29,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Preserved raw RFC 5322 `From` header fallback when parsed `from` header objects are empty.
 - Normalized bare angle-bracket sender values and tightened HTML paragraph margins.
-
-## [0.1.13] - 2026-11-28
-
-### Fixed
-- Corrected message-reader subject-header call to use the shared header normalizer.
