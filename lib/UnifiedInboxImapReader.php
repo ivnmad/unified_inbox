@@ -121,67 +121,92 @@ class UnifiedInboxImapReader
             }
 
             $structure = $header->bodystructure ?? $imap->getStructure($mailbox, $uid, true);
-            if (!is_array($structure) || !$structure) {
-                throw new RuntimeException('The message body structure could not be read.');
-            }
-
             $parts = [];
-            $this->collect_text_parts($structure, '', $parts);
+            $fallback_parts = [];
+            $attachments = [];
+            if (is_array($structure) && $structure) {
+                $this->collect_text_parts($structure, '', $parts, $fallback_parts);
+                $this->collect_attachments($structure, '', $attachments);
+            } else {
+                $fallback_parts[] = [
+                    'part'     => '',
+                    'type'     => 'text/plain',
+                    'encoding' => strtolower((string) ($header->encoding ?? '')),
+                    'charset'  => (string) ($header->charset ?? ''),
+                ];
+            }
 
-            $chosen = null;
-            foreach (['text/html', 'text/plain'] as $wanted) {
-                foreach ($parts as $part) {
-                    if ($part['type'] === $wanted) {
-                        $chosen = $part;
-                        break 2;
+            $candidates = $this->order_candidate_parts($parts, $fallback_parts, ['text/html', 'text/plain']);
+            $has_remote_images = false;
+            $rendered = '';
+
+            foreach ($candidates as $candidate) {
+                $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate);
+                if (!is_string($raw_body) || trim($raw_body) === '') {
+                    continue;
+                }
+
+                $decoded = $this->decode_transfer_body_if_needed($raw_body, $candidate['encoding'] ?? '', $candidate['type']);
+                $charset = $candidate['charset'] !== '' ? $candidate['charset'] : (string) ($header->charset ?? 'UTF-8');
+                $utf8_body = $this->convert_to_utf8($decoded, $charset);
+
+                $is_html = $candidate['type'] === 'text/html'
+                    || ($candidate['part'] === '' && preg_match('/<\s*(?:!doctype|html|body|div|p|table|br|span)\b/i', $utf8_body));
+
+                if ($is_html) {
+                    $washed = $this->wash_email_html($utf8_body, $load_remote_images, $has_remote_images);
+                    if ($washed !== '') {
+                        $rendered = '<div class="unified-message-html">' . $washed . '</div>';
+                        break;
+                    }
+                    // If HTML washed to empty and no separate text/plain candidate follows, extract readable text.
+                    $plain_fallback = $this->html_to_plain_text($utf8_body);
+                    if ($plain_fallback !== '' && !$this->has_plain_candidate($candidates, $candidate)) {
+                        $rendered = '<div class="unified-message-plain">' . nl2br(htmlspecialchars($plain_fallback, ENT_QUOTES | ENT_SUBSTITUTE, RCUBE_CHARSET)) . '</div>';
+                        break;
+                    }
+                } else {
+                    $plain = trim($utf8_body);
+                    if ($plain !== '') {
+                        $rendered = '<div class="unified-message-plain">' . nl2br(htmlspecialchars($utf8_body, ENT_QUOTES | ENT_SUBSTITUTE, RCUBE_CHARSET)) . '</div>';
+                        break;
                     }
                 }
             }
 
-            $body_html = '<p class="hint">This message has no displayable text body.</p>';
-            if ($chosen) {
-                $part_id = $chosen['part'] !== '' ? $chosen['part'] : 'TEXT';
-                $body = $imap->handlePartBody(
-                    $mailbox,
-                    $uid,
-                    true,
-                    $part_id,
-                    $chosen['encoding'],
-                    null,
-                    null,
-                    false,
-                    2097152
-                );
-
-                if (is_string($body)) {
-                    $body = $this->decode_transfer_body_if_needed($body, $chosen['encoding'] ?? null, $chosen['type']);
-                    $charset = $chosen['charset'] ?: 'UTF-8';
-                    if (class_exists('rcube_charset')) {
-                        $body = rcube_charset::convert($body, $charset, RCUBE_CHARSET);
+            // Ultimate raw fallback if BODYSTRUCTURE was malformed or yielded nothing.
+            if ($rendered === '') {
+                $raw_text = $this->fetch_part_body_robust($imap, $mailbox, $uid, ['part' => '', 'encoding' => '', 'type' => 'text/plain']);
+                if (is_string($raw_text) && trim($raw_text) !== '') {
+                    $utf8_raw = $this->convert_to_utf8($raw_text, (string) ($header->charset ?? 'UTF-8'));
+                    if (preg_match('/<\s*(?:!doctype|html|body|div|p|table|br)\b/i', $utf8_raw)) {
+                        $washed = $this->wash_email_html($utf8_raw, $load_remote_images, $has_remote_images);
+                        if ($washed !== '') {
+                            $rendered = '<div class="unified-message-html">' . $washed . '</div>';
+                        }
                     }
-
-                    if ($chosen['type'] === 'text/html') {
-                        $washer = new rcube_washtml(['allow_remote' => $load_remote_images, 'charset' => RCUBE_CHARSET]);
-                        $body_html = '<div class="unified-message-html">' . $washer->wash($body) . '</div>';
-                    } else {
-                        $body_html = '<div class="unified-message-plain">' . nl2br(htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, RCUBE_CHARSET)) . '</div>';
+                    if ($rendered === '') {
+                        $rendered = '<div class="unified-message-plain">' . nl2br(htmlspecialchars($utf8_raw, ENT_QUOTES | ENT_SUBSTITUTE, RCUBE_CHARSET)) . '</div>';
                     }
                 }
             }
 
+            $body_html = $rendered !== '' ? $rendered : '<p class="hint">This message has no displayable text body.</p>';
             $flags = is_array($header->flags ?? null) ? $header->flags : [];
 
             return [
-                'uid'       => $uid,
-                'folder'    => $mailbox,
-                'from'      => $this->message_header_value($header, 'from') ?: $this->raw_header_value($imap, $mailbox, $uid, 'from'),
-                'to'        => $this->message_header_value($header, 'to'),
-                'cc'        => $this->message_header_value($header, 'cc'),
-                'subject'   => $this->message_header_value($header, 'subject'),
-                'date'      => (string) ($header->date ?? $header->internaldate ?? ''),
-                'seen'      => $this->has_flag($flags, 'seen'),
-                'flagged'   => $this->has_flag($flags, 'flagged'),
-                'body_html' => $body_html,
+                'uid'               => $uid,
+                'folder'            => $mailbox,
+                'from'              => $this->message_header_value($header, 'from') ?: $this->raw_header_value($imap, $mailbox, $uid, 'from'),
+                'to'                => $this->message_header_value($header, 'to'),
+                'cc'                => $this->message_header_value($header, 'cc'),
+                'subject'           => $this->message_header_value($header, 'subject'),
+                'date'              => (string) ($header->date ?? $header->internaldate ?? ''),
+                'seen'              => $this->has_flag($flags, 'seen'),
+                'flagged'           => $this->has_flag($flags, 'flagged'),
+                'has_remote_images' => $has_remote_images,
+                'attachments'       => $attachments,
+                'body_html'         => $body_html,
             ];
         }, 12);
     }
@@ -366,32 +391,34 @@ class UnifiedInboxImapReader
 
             $plain_quote = '';
             $structure = $header->bodystructure ?? $imap->getStructure($mailbox, $uid, true);
+            $parts = [];
+            $fallback_parts = [];
             if (is_array($structure) && $structure) {
-                $parts = [];
-                $this->collect_text_parts($structure, '', $parts);
-                $chosen = null;
-                foreach (['text/plain', 'text/html'] as $wanted) {
-                    foreach ($parts as $part) {
-                        if ($part['type'] === $wanted) {
-                            $chosen = $part;
-                            break 2;
-                        }
-                    }
+                $this->collect_text_parts($structure, '', $parts, $fallback_parts);
+            } else {
+                $fallback_parts[] = [
+                    'part'     => '',
+                    'type'     => 'text/plain',
+                    'encoding' => strtolower((string) ($header->encoding ?? '')),
+                    'charset'  => (string) ($header->charset ?? ''),
+                ];
+            }
+
+            $candidates = $this->order_candidate_parts($parts, $fallback_parts, ['text/plain', 'text/html']);
+            foreach ($candidates as $candidate) {
+                $raw_body = $this->fetch_part_body_robust($imap, $mailbox, $uid, $candidate, 1048576);
+                if (!is_string($raw_body) || trim($raw_body) === '') {
+                    continue;
                 }
-                if ($chosen) {
-                    $part_id = $chosen['part'] !== '' ? $chosen['part'] : 'TEXT';
-                    $body = $imap->handlePartBody($mailbox, $uid, true, $part_id, $chosen['encoding'], null, null, false, 1048576);
-                    if (is_string($body)) {
-                        $body = $this->decode_transfer_body_if_needed($body, $chosen['encoding'] ?? null, $chosen['type']);
-                        $charset = $chosen['charset'] ?: 'UTF-8';
-                        if (class_exists('rcube_charset')) {
-                            $body = rcube_charset::convert($body, $charset, RCUBE_CHARSET);
-                        }
-                        if ($chosen['type'] === 'text/html') {
-                            $body = html_entity_decode(strip_tags(preg_replace('/<(?:br|p|div|li|tr)\b[^>]*>/i', "\n", $body)), ENT_QUOTES | ENT_HTML5, RCUBE_CHARSET);
-                        }
-                        $plain_quote = trim($body);
-                    }
+                $decoded = $this->decode_transfer_body_if_needed($raw_body, $candidate['encoding'] ?? '', $candidate['type']);
+                $charset = $candidate['charset'] !== '' ? $candidate['charset'] : (string) ($header->charset ?? 'UTF-8');
+                $utf8_body = $this->convert_to_utf8($decoded, $charset);
+                if ($candidate['type'] === 'text/html') {
+                    $utf8_body = $this->html_to_plain_text($utf8_body);
+                }
+                $plain_quote = trim($utf8_body);
+                if ($plain_quote !== '') {
+                    break;
                 }
             }
 
@@ -611,43 +638,292 @@ class UnifiedInboxImapReader
         return trim(strip_tags($value));
     }
 
-    private function collect_text_parts(array $node, string $path, array &$parts): void
-    {
+    private function collect_text_parts(
+        array $node,
+        string $path,
+        array &$parts,
+        array &$fallback_parts = [],
+        bool $in_attachment = false
+    ): void {
+        // Multipart node: child parts are arrays starting at index 0.
         if (isset($node[0]) && is_array($node[0])) {
             $index = 0;
             while (isset($node[$index]) && is_array($node[$index])) {
                 $part_id = $path === '' ? (string) ($index + 1) : $path . '.' . ($index + 1);
-                $this->collect_text_parts($node[$index], $part_id, $parts);
+                $this->collect_text_parts($node[$index], $part_id, $parts, $fallback_parts, $in_attachment);
                 $index++;
             }
             return;
         }
 
-        foreach ([8, 9] as $disposition_index) {
-            $disposition = $node[$disposition_index] ?? null;
-            if (is_array($disposition) && strtolower((string) ($disposition[0] ?? '')) === 'attachment') {
-                return;
+        $is_attachment = $in_attachment || $this->is_attachment_disposition($node);
+        $type = strtolower(trim((string) ($node[0] ?? '')));
+        $subtype = strtolower(trim((string) ($node[1] ?? '')));
+
+        // Embedded message/rfc822 (.eml) carries its sub-message BODYSTRUCTURE at index 8.
+        if ($type === 'message' && $subtype === 'rfc822' && isset($node[8]) && is_array($node[8])) {
+            $sub = $node[8];
+            if (isset($sub[0]) && is_array($sub[0])) {
+                $this->collect_text_parts($sub, $path, $parts, $fallback_parts, $is_attachment);
+            } else {
+                $sub_path = $path !== '' ? $path . '.1' : '1';
+                $this->collect_text_parts($sub, $sub_path, $parts, $fallback_parts, $is_attachment);
             }
+            return;
         }
 
-        $type = strtolower((string) ($node[0] ?? ''));
-        $subtype = strtolower((string) ($node[1] ?? ''));
         if ($type === 'text' && in_array($subtype, ['plain', 'html'], true)) {
-            $params = is_array($node[2] ?? null) ? $node[2] : [];
-            $charset = '';
-            foreach ($params as $k => $v) {
-                if (strtolower((string) $k) === 'charset') {
-                    $charset = (string) $v;
-                }
-            }
+            $params = $this->parse_bodystructure_params($node[2] ?? null);
+            $charset = (string) ($params['charset'] ?? '');
+            $encoding = strtolower(trim((string) ($node[5] ?? '')));
 
-            $parts[] = [
+            $entry = [
                 'part'     => $path,
                 'type'     => 'text/' . $subtype,
-                'encoding' => $node[5] ?? null,
+                'encoding' => $encoding,
                 'charset'  => $charset,
             ];
+
+            if ($is_attachment) {
+                $fallback_parts[] = $entry;
+            } else {
+                $parts[] = $entry;
+            }
         }
+    }
+
+    private function collect_attachments(array $node, string $path, array &$attachments): void
+    {
+        if (isset($node[0]) && is_array($node[0])) {
+            $index = 0;
+            while (isset($node[$index]) && is_array($node[$index])) {
+                $part_id = $path === '' ? (string) ($index + 1) : $path . '.' . ($index + 1);
+                $this->collect_attachments($node[$index], $part_id, $attachments);
+                $index++;
+            }
+            return;
+        }
+
+        $type = strtolower(trim((string) ($node[0] ?? '')));
+        $subtype = strtolower(trim((string) ($node[1] ?? '')));
+        $mime = $type !== '' && $subtype !== '' ? $type . '/' . $subtype : '';
+        $cparams = $this->parse_bodystructure_params($node[2] ?? null);
+        $dparams = $this->extract_disposition_params($node);
+        $filename = (string) ($dparams['filename'] ?? $cparams['name'] ?? '');
+        $is_att = $this->is_attachment_disposition($node) || ($filename !== '' && $type !== 'text') || $mime === 'message/rfc822';
+
+        if ($is_att && $mime !== '') {
+            $attachments[] = [
+                'part'     => $path !== '' ? $path : '1',
+                'filename' => $filename !== '' ? $this->decode_header_text($filename) : ($mime === 'message/rfc822' ? 'message.eml' : 'attachment'),
+                'mimetype' => $mime,
+                'size'     => (int) ($node[6] ?? 0),
+            ];
+        }
+    }
+
+    private function is_attachment_disposition(array $node): bool
+    {
+        foreach ([8, 9, 10, 11] as $idx) {
+            $disposition = $node[$idx] ?? null;
+            if (is_array($disposition) && isset($disposition[0]) && is_string($disposition[0])) {
+                if (strtolower($disposition[0]) === 'attachment') {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private function extract_disposition_params(array $node): array
+    {
+        foreach ([8, 9, 10, 11] as $idx) {
+            $disposition = $node[$idx] ?? null;
+            if (is_array($disposition) && isset($disposition[0]) && is_string($disposition[0])) {
+                $disp_type = strtolower($disposition[0]);
+                if (in_array($disp_type, ['attachment', 'inline'], true) && isset($disposition[1]) && is_array($disposition[1])) {
+                    return $this->parse_bodystructure_params($disposition[1]);
+                }
+            }
+        }
+        return [];
+    }
+
+    private function parse_bodystructure_params($raw): array
+    {
+        $out = [];
+        if (!is_array($raw)) {
+            return $out;
+        }
+        // IMAP BODYSTRUCTURE stores parameters as indexed [key0, val0, key1, val1, ...].
+        if (array_is_list($raw)) {
+            $count = count($raw);
+            for ($i = 0; $i + 1 < $count; $i += 2) {
+                if (is_scalar($raw[$i]) && is_scalar($raw[$i + 1])) {
+                    $out[strtolower(trim((string) $raw[$i]))] = trim((string) $raw[$i + 1]);
+                }
+            }
+            return $out;
+        }
+        foreach ($raw as $k => $v) {
+            if (is_scalar($k) && is_scalar($v)) {
+                $out[strtolower(trim((string) $k))] = trim((string) $v);
+            }
+        }
+        return $out;
+    }
+
+    private function order_candidate_parts(array $parts, array $fallback_parts, array $priority): array
+    {
+        $ordered = [];
+        foreach ([$parts, $fallback_parts] as $group) {
+            foreach ($priority as $wanted) {
+                foreach ($group as $part) {
+                    if ($part['type'] === $wanted) {
+                        $ordered[] = $part;
+                    }
+                }
+            }
+        }
+        return $ordered;
+    }
+
+    private function has_plain_candidate(array $candidates, array $current): bool
+    {
+        $passed = false;
+        foreach ($candidates as $c) {
+            if ($c === $current) {
+                $passed = true;
+                continue;
+            }
+            if ($passed && $c['type'] === 'text/plain') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function fetch_part_body_robust(
+        rcube_imap_generic $imap,
+        string $mailbox,
+        int $uid,
+        array $part,
+        int $max_bytes = 2097152
+    ): ?string {
+        $part_path = trim((string) ($part['part'] ?? ''));
+        $encoding = strtolower(trim((string) ($part['encoding'] ?? '')));
+
+        $section_candidates = $part_path !== '' ? [$part_path] : ['1', 'TEXT', ''];
+        foreach ($section_candidates as $section) {
+            $body = $imap->handlePartBody(
+                $mailbox,
+                $uid,
+                true,
+                $section,
+                $encoding !== '' ? $encoding : null,
+                null,
+                null,
+                false,
+                $max_bytes
+            );
+            if (is_string($body) && $body !== '') {
+                return $body;
+            }
+            // Retry raw fetch without server-side/stream transfer decoding if handlePartBody returned false/empty.
+            if ($encoding !== '') {
+                $raw = $imap->handlePartBody($mailbox, $uid, true, $section, null, null, null, false, $max_bytes);
+                if (is_string($raw) && $raw !== '') {
+                    return $raw;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function convert_to_utf8(string $body, string $charset): string
+    {
+        $charset = strtoupper(trim($charset, " \t\r\n\"'")) ?: 'UTF-8';
+        $target = defined('RCUBE_CHARSET') ? RCUBE_CHARSET : 'UTF-8';
+
+        if (class_exists('rcube_charset')) {
+            if ($charset !== '' && $charset !== $target) {
+                $converted = rcube_charset::convert($body, $charset, $target);
+                if (is_string($converted) && $converted !== '') {
+                    $body = $converted;
+                }
+            }
+            return rcube_charset::clean($body);
+        }
+
+        if ($charset !== $target && function_exists('mb_convert_encoding')) {
+            $converted = @mb_convert_encoding($body, $target, $charset);
+            if (is_string($converted) && $converted !== '') {
+                $body = $converted;
+            }
+        }
+        return $body;
+    }
+
+    private function wash_email_html(string $html, bool $load_remote_images, bool &$has_remote_images): string
+    {
+        $target = defined('RCUBE_CHARSET') ? RCUBE_CHARSET : 'UTF-8';
+        $meta = '<meta charset="' . $target . '" />';
+        // Strip old charset meta tags (which often conflict after UTF-8 conversion) and inject UTF-8 head meta.
+        $prepared = preg_replace('/<meta[^>]+charset=[a-z0-9_"\'\s-]+[^>]*>/Ui', '', $html);
+        $prepared = preg_replace('/(<head[^>]*>)/Ui', '$1' . $meta, $prepared, 1, $rcount);
+        if (!$rcount) {
+            if (($pos = stripos($prepared, '<html')) === false) {
+                $prepared = '<html><head>' . $meta . '</head>' . $prepared;
+            } else {
+                $end = strpos($prepared, '>', $pos);
+                if ($end !== false) {
+                    $prepared = substr_replace($prepared, '<head>' . $meta . '</head>', $end + 1, 0);
+                }
+            }
+        }
+
+        $blocked_src = (isset($this->rc->output) && method_exists($this->rc->output, 'asset_url'))
+            ? $this->rc->output->asset_url('program/resources/blocked.gif')
+            : 'program/resources/blocked.gif';
+
+        $wash_opts = [
+            'show_washed'     => false,
+            'add_comments'    => false,
+            'allow_remote'    => $load_remote_images,
+            'blocked_src'     => $blocked_src,
+            'html_elements'   => ['body'],
+            'ignore_elements' => ['script', 'applet', 'embed', 'style'],
+            'charset'         => $target,
+        ];
+
+        $washed = '';
+        try {
+            $washer = new rcube_washtml($wash_opts);
+            $washed = (string) $washer->wash($prepared);
+            if (!empty($washer->extlinks)) {
+                $has_remote_images = true;
+            }
+        } catch (Throwable $e) {
+            $washed = '';
+        }
+
+        if (trim(strip_tags($washed)) === '' && stripos($washed, '<img') === false) {
+            return '';
+        }
+
+        return $washed;
+    }
+
+    private function html_to_plain_text(string $html): string
+    {
+        $target = defined('RCUBE_CHARSET') ? RCUBE_CHARSET : 'UTF-8';
+        $clean = preg_replace('/<(?:style|script|head)\b[^>]*>.*?<\/(?:style|script|head)>/is', '', $html);
+        $clean = preg_replace('/<(?:br|p|div|li|tr|h[1-6])\b[^>]*>/i', "\n", (string) $clean);
+        $text = strip_tags((string) $clean);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, $target);
+        $text = preg_replace("/\n{3,}/", "\n\n", str_replace("\r\n", "\n", $text));
+        return trim((string) $text);
     }
 
     private function message_header_value($header, string $name): string
@@ -729,11 +1005,18 @@ class UnifiedInboxImapReader
     private function decode_transfer_body_if_needed(string $body, $encoding, string $mime_type): string
     {
         $encoding = strtolower(trim((string) $encoding));
+        if (in_array($encoding, ['quoted-printable', '4'], true)) {
+            if (preg_match('/=(?:\r?\n|[0-9A-F]{2})/i', $body)) {
+                return quoted_printable_decode($body);
+            }
+            return $body;
+        }
+
         if (!in_array($encoding, ['base64', '3'], true)) {
             return $body;
         }
 
-        if (preg_match('/<\s*(?:!doctype|html|body|table|div|p)\b/i', $body)) {
+        if (preg_match('/<\s*(?:!doctype|html|body|table|div|p|span|br|a)\b/i', $body)) {
             return $body;
         }
 
@@ -747,7 +1030,7 @@ class UnifiedInboxImapReader
             return $body;
         }
 
-        if ($mime_type === 'text/html' && !preg_match('/<\s*(?:!doctype|html|body|table|div|p)\b/i', $decoded)) {
+        if ($mime_type === 'text/html' && !preg_match('/[<>\r\n\t\x20-\x7E]/', $decoded)) {
             return $body;
         }
 

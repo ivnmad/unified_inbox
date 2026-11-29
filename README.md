@@ -2,14 +2,14 @@
 
 An independent Roundcube plugin that provides a Thunderbird-style **Unified Inbox** across your primary mailbox and enabled **Gecka `ident_switch`** accounts, without modifying Roundcube core or Gecka source files.
 
-## Features (v0.2.0)
+## Features (v0.2.2)
 
 - **Account Discovery & Selection**: Lists your primary mailbox and enabled Gecka `ident_switch` accounts under **Settings → Unified Inbox**, with Select All / Deselect All and persistent per-user preferences.
-- **Chronological Merged View**: Combines message headers from selected accounts into a two-pane Elastic view with per-account failure isolation.
-- **Filtering & Caching**: Filter by originating account, unread-only status, or sender/subject search, backed by a short-lived session header cache with manual Refresh and automatic invalidation.
+- **Chronological Merged View**: Combines message headers from selected accounts into a native Elastic view with per-account failure isolation.
+- **Filtering & Caching**: Filter by sender/subject search and virtual folders (`Unified Inbox`, `Unread`, `Flagged`, `Sent`, `Trash`), backed by a short-lived session header cache with manual Refresh and automatic invalidation.
 - **Originating-Server Operations**: Mark read/unread (`\Seen`), flag/unflag (`\Flagged`), move to any folder on the originating IMAP account, and delete (move to Trash or expunge) directly on the source mail server.
 - **Originating-Identity Replies**: Reply and Reply All using the exact originating email identity, SMTP server, and `In-Reply-To` / `References` threading headers, appending sent replies to the originating account's Sent folder.
-- **Security**: Sanitizes HTML message bodies with `rcube_washtml`, blocks remote images by default with a per-message load control, enforces Roundcube CSRF tokens on all mutations, and never stores passwords in plaintext.
+- **Security & Rendering**: Decodes single-part, multipart, `quoted-printable`, `base64`, non-UTF-8, and `message/rfc822` parts, sanitizes HTML with `rcube_washtml`, blocks remote images by default, enforces Roundcube CSRF tokens on all mutations, and never stores passwords in plaintext.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ An independent Roundcube plugin that provides a Thunderbird-style **Unified Inbo
 2. Extract `unified_inbox` into `/var/www/html/roundcube/plugins/unified_inbox`:
    ```bash
    sudo rm -rf /var/www/html/roundcube/plugins/unified_inbox
-   sudo tar -xzf unified_inbox-0.2.1.tar.gz -C /var/www/html/roundcube/plugins/
+   sudo tar -xzf unified_inbox-0.2.2.tar.gz -C /var/www/html/roundcube/plugins/
    sudo chown -R www-data:www-data /var/www/html/roundcube/plugins/unified_inbox
    ```
 3. Run PHP syntax checks across every plugin file:

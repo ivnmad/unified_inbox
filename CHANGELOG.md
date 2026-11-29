@@ -4,6 +4,14 @@ All notable changes to Unified Inbox are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-11-29
+
+### Fixed
+- Fixed message bodies failing to render for single-part, `quoted-printable`, `base64`, non-UTF-8 (`BODYSTRUCTURE` parameter pair charset parsing), and `message/rfc822` (`.eml`) messages.
+- Hardened `rcube_washtml` HTML sanitization for Roundcube 1.7 / PHP 8.4 (`<meta charset="UTF-8" />` normalization, UTF-8 scrubbing, and automatic fallback to `text/plain` or extracted text when HTML sanitization returns empty).
+- Removed the redundant "Accounts included" section from `#layout-sidebar` and moved account selection access directly to the sidebar header settings action.
+- Refined Elastic DOM structure and styles (`#message-header`, `#message-objects`, `#attachment-list`, `#messagelist`, and toolbar actions) for closer native integration.
+
 ## [0.2.1] - 2026-11-29
 
 ### Fixed
