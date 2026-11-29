@@ -3,8 +3,8 @@
 /**
  * Short-lived per-user session header cache with explicit invalidation.
  *
- * Keeps Unified Inbox responsive across pagination, filtering, and message
- * reading without storing credentials or message bodies on disk.
+ * Cache keys combine account key and unified folder so switching between
+ * Unified Inbox, Unread, Flagged, Sent, and Trash stays accurate.
  */
 class UnifiedInboxCache
 {
@@ -16,13 +16,14 @@ class UnifiedInboxCache
         $this->ttl = max(0, $ttl);
     }
 
-    public function get(string $account_key, int $limit): ?array
+    public function get(string $account_key, string $folder_key, int $limit): ?array
     {
         if ($this->ttl === 0) {
             return null;
         }
 
-        $cache = $_SESSION[self::SESSION_KEY][$account_key] ?? null;
+        $composite = $account_key . ':' . $folder_key;
+        $cache = $_SESSION[self::SESSION_KEY][$composite] ?? null;
         if (!is_array($cache)) {
             return null;
         }
@@ -36,7 +37,7 @@ class UnifiedInboxCache
         return is_array($cache['messages'] ?? null) ? $cache['messages'] : null;
     }
 
-    public function set(string $account_key, int $limit, array $messages): void
+    public function set(string $account_key, string $folder_key, int $limit, array $messages): void
     {
         if ($this->ttl === 0) {
             return;
@@ -46,7 +47,8 @@ class UnifiedInboxCache
             $_SESSION[self::SESSION_KEY] = [];
         }
 
-        $_SESSION[self::SESSION_KEY][$account_key] = [
+        $composite = $account_key . ':' . $folder_key;
+        $_SESSION[self::SESSION_KEY][$composite] = [
             'expires_at' => time() + $this->ttl,
             'limit'      => $limit,
             'messages'   => $messages,
@@ -55,8 +57,14 @@ class UnifiedInboxCache
 
     public function invalidate_account(string $account_key): void
     {
-        if (isset($_SESSION[self::SESSION_KEY][$account_key])) {
-            unset($_SESSION[self::SESSION_KEY][$account_key]);
+        if (!isset($_SESSION[self::SESSION_KEY]) || !is_array($_SESSION[self::SESSION_KEY])) {
+            return;
+        }
+        $prefix = $account_key . ':';
+        foreach (array_keys($_SESSION[self::SESSION_KEY]) as $key) {
+            if (strpos((string) $key, $prefix) === 0) {
+                unset($_SESSION[self::SESSION_KEY][$key]);
+            }
         }
     }
 

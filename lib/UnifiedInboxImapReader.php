@@ -3,8 +3,9 @@
 /**
  * Short-lived IMAP client scoped to one originating account.
  *
- * Handles header retrieval, sanitized message reading, folder listing,
- * flag updates, move/delete operations, and reply context extraction.
+ * Handles unified folder resolution (INBOX, Unread, Flagged, Sent, Trash),
+ * header retrieval, sanitized message reading, folder listing, flag updates,
+ * move/delete operations, and reply context extraction.
  */
 class UnifiedInboxImapReader
 {
@@ -19,16 +20,28 @@ class UnifiedInboxImapReader
         $this->timeout = max(3, $timeout);
     }
 
-    /** Retrieve latest headers from the account's INBOX (ordered newest first). */
-    public function latest_headers(int $limit, string $mailbox = 'INBOX'): array
+    /** Retrieve latest headers for a unified virtual folder (inbox, unread, flagged, sent, trash). */
+    public function latest_headers(int $limit, string $unified_folder = 'inbox'): array
     {
-        return $this->with_connection(function (rcube_imap_generic $imap) use ($limit, $mailbox): array {
+        return $this->with_connection(function (rcube_imap_generic $imap) use ($limit, $unified_folder): array {
+            $mailbox = $this->resolve_unified_mailbox($imap, $unified_folder);
+            if ($mailbox === null) {
+                return [];
+            }
+
             if (!$imap->select($mailbox)) {
                 throw new RuntimeException('Could not select ' . $mailbox . '.');
             }
 
+            $criteria = 'ALL';
+            if ($unified_folder === 'unread') {
+                $criteria = 'UNSEEN';
+            } elseif ($unified_folder === 'flagged') {
+                $criteria = 'FLAGGED';
+            }
+
             // SEARCH returns UIDs, never message sequence numbers.
-            $result = $imap->search($mailbox, 'ALL', true);
+            $result = $imap->search($mailbox, $criteria, true);
             if (!$result || $result->is_error() || $result->is_empty()) {
                 return [];
             }
@@ -78,6 +91,7 @@ class UnifiedInboxImapReader
                     'uid'         => $uid,
                     'timestamp'   => $timestamp,
                     'from'        => $this->header_value($header, 'from') ?: $this->raw_header_value($imap, $mailbox, $uid, 'from'),
+                    'to'          => $this->header_value($header, 'to'),
                     'subject'     => $this->header_value($header, 'subject'),
                     'flags'       => $flags,
                     'seen'        => $seen,
@@ -350,7 +364,6 @@ class UnifiedInboxImapReader
                 $cc_list = $all_other;
             }
 
-            // Build quoted plain text body.
             $plain_quote = '';
             $structure = $header->bodystructure ?? $imap->getStructure($mailbox, $uid, true);
             if (is_array($structure) && $structure) {
@@ -425,6 +438,22 @@ class UnifiedInboxImapReader
         } catch (Throwable $e) {
             // Non-fatal if Sent append is unsupported by a specific server.
         }
+    }
+
+    private function resolve_unified_mailbox(rcube_imap_generic $imap, string $unified_folder): ?string
+    {
+        $folder = strtolower(trim($unified_folder));
+        if ($folder === '' || $folder === 'inbox' || $folder === 'unread' || $folder === 'flagged') {
+            return 'INBOX';
+        }
+        $folders = $imap->listMailboxes('', '*') ?: [];
+        if ($folder === 'sent') {
+            return $this->find_special_folder($imap, $folders, '\\sent', ['Sent', 'INBOX.Sent', 'Sent Items', 'Sent Messages']);
+        }
+        if ($folder === 'trash') {
+            return $this->find_special_folder($imap, $folders, '\\trash', ['Trash', 'INBOX.Trash', 'Deleted Items', 'Deleted', 'Bin']);
+        }
+        return 'INBOX';
     }
 
     private function with_connection(callable $fn, ?int $override_timeout = null)
@@ -506,7 +535,6 @@ class UnifiedInboxImapReader
         return implode(', ', $kept);
     }
 
-    /** Detect a system flag in either name=>boolean or indexed-name form. */
     private function has_flag(array $flags, string $wanted): bool
     {
         foreach ($flags as $key => $value) {

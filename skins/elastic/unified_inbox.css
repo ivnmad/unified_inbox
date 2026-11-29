@@ -1,196 +1,217 @@
-/* General plugin and preferences styling. */
-#unified-inbox { box-sizing: border-box; padding: 1rem; }
-#unified-inbox h2 { margin: 0 0 .75rem; }
-#unified-inbox .hint { color: var(--text-secondary, #666); margin: .35rem 0 .65rem; }
-#unified-inbox .unified-account-list { display: flex; flex-direction: column; gap: .5rem; margin: .75rem 0; }
-#unified-inbox .unified-account-list label { display: block; }
-#unified-inbox .unified-status { display: inline-block; padding: .15rem .4rem; border-radius: .25rem; white-space: normal; font-size: .78rem; line-height: 1.25; }
-#unified-inbox .unified-status.is-unread,
-#unified-inbox .unified-status.is-flagged { font-weight: 700; }
-#unified-inbox .unified-message-meta { display: grid; grid-template-columns: minmax(3.5rem, auto) minmax(0, 1fr); gap: .35rem .85rem; margin: 0 0 1rem; font-size: .875rem; line-height: 1.4; }
-#unified-inbox .unified-message-meta dt { font-weight: 700; }
-#unified-inbox .unified-message-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/*
+ * Unified Inbox - Native Roundcube Elastic skin integration.
+ */
 
-/* The plugin uses Roundcube's normal page chrome, with its own contained work area. */
-#unified-inbox.unified-inbox-app {
-    display: flex;
-    flex-direction: column;
-    height: calc(100vh - 190px);
-    min-height: 360px;
-    max-height: calc(100vh - 110px);
-    overflow: hidden;
-    padding: .75rem;
+/* Preferences screen */
+#unified-inbox { box-sizing: border-box; padding: 1.25rem; }
+#unified-inbox h2 { margin: 0 0 .5rem; }
+#unified-inbox .hint { color: var(--text-secondary, #666); margin: .25rem 0 .85rem; }
+#unified-inbox .unified-account-list { display: flex; flex-direction: column; gap: .5rem; margin: .85rem 0 1.25rem; }
+#unified-inbox .unified-account-list label { display: block; padding: .45rem .6rem; border: 1px solid var(--border-color, #e5e5e5); border-radius: .25rem; }
+
+/* Native Elastic 3-pane Unified Mail workspace */
+.unified-elastic-sidebar .unified-sidebar-accounts {
+    margin-top: 1rem;
+    padding-top: .75rem;
+    border-top: 1px solid var(--border-color, #ddd);
 }
 
-#unified-inbox .unified-inbox-heading { flex: 0 0 auto; margin: 0 0 .55rem; }
-#unified-inbox .unified-heading-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; }
-#unified-inbox .unified-heading-row h2 { margin: 0; font-size: 1.15rem; line-height: 1.3; }
-#unified-inbox .unified-heading-links { display: flex; gap: .4rem; align-items: center; }
-
-#unified-inbox .unified-filter-bar {
+.unified-sidebar-section-head {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: .45rem;
-    font-size: .82rem;
+    justify-content: space-between;
+    padding: .25rem 1rem .4rem;
+    font-size: .78rem;
+    font-weight: 600;
+    color: var(--text-secondary, #6c757d);
 }
-#unified-inbox .unified-filter-bar select,
-#unified-inbox .unified-filter-bar input[type="search"] {
-    padding: .25rem .45rem;
+
+.unified-sidebar-section-head a {
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.unified-account-filter-list li a {
+    display: block;
+    padding: .42rem 1rem;
+    font-size: .85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.unified-elastic-list .searchbar {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .45rem .65rem;
+    border-bottom: 1px solid var(--border-color, #e0e0e0);
+}
+
+.unified-elastic-list .searchbar input[type="search"] {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: .3rem .55rem;
     border: 1px solid var(--border-color, #ccc);
     border-radius: .25rem;
+}
+
+.unified-inline-alert {
+    margin: .5rem .65rem;
+    padding: .45rem .65rem;
     font-size: .82rem;
 }
-#unified-inbox .unified-filter-check { display: inline-flex; align-items: center; gap: .3rem; }
 
-#unified-inbox .unified-inbox-layout {
-    display: grid;
-    grid-template-columns: minmax(19rem, 43%) minmax(0, 1fr);
-    gap: .65rem;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: hidden;
-}
-
-#unified-inbox .unified-inbox-list-pane,
-#unified-inbox .unified-inbox-reader-pane {
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    overflow: auto;
-    overscroll-behavior: contain;
-    border: 1px solid var(--border-color, #d8d8d8);
-    border-radius: .25rem;
-    background: var(--body-bg, #fff);
-    scrollbar-gutter: stable;
-}
-
-#unified-inbox .unified-inbox-list-pane { padding: 0; }
-#unified-inbox .unified-messages {
+.unified-elastic-messagelist {
     width: 100%;
-    margin: 0;
-    table-layout: fixed;
-    border-collapse: separate;
-    border-spacing: 0;
+    border-collapse: collapse;
+}
+
+.unified-elastic-messagelist td.subject {
+    padding: 0;
+}
+
+.unified-elastic-messagelist td.subject a {
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    padding: .65rem .85rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.unified-elastic-messagelist tr.unread td.subject .subject-text,
+.unified-elastic-messagelist tr.unread td.subject .fromto .adr {
+    font-weight: 700;
+}
+
+.unified-elastic-messagelist tr.selected td {
+    background: var(--listing-selected-bg, #e8f1fa);
+}
+
+.unified-elastic-messagelist .fromto {
+    display: flex;
+    justify-content: space-between;
+    gap: .5rem;
     font-size: .82rem;
-    line-height: 1.35;
 }
-#unified-inbox .unified-messages th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    padding: .55rem .45rem;
-    background: var(--listing-header-bg, var(--body-bg, #fff));
-    font-size: .75rem;
-    line-height: 1.25;
-    text-align: left;
-}
-#unified-inbox .unified-messages td {
-    padding: .55rem .45rem;
-    vertical-align: top;
-    overflow-wrap: anywhere;
-    word-break: normal;
-}
-#unified-inbox .unified-messages th:nth-child(1) { width: 19%; }
-#unified-inbox .unified-messages th:nth-child(2) { width: 20%; }
-#unified-inbox .unified-messages th:nth-child(3) { width: 29%; }
-#unified-inbox .unified-messages th:nth-child(4) { width: 16%; }
-#unified-inbox .unified-messages th:nth-child(5) { width: 16%; }
-#unified-inbox .unified-messages td span,
-#unified-inbox .unified-messages td a {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+
+.unified-elastic-messagelist .fromto .adr {
     overflow: hidden;
-    overflow-wrap: anywhere;
     text-overflow: ellipsis;
-}
-#unified-inbox .unified-messages td a { color: var(--link-color, #1769aa); text-decoration: none; }
-#unified-inbox .unified-messages td a:hover,
-#unified-inbox .unified-messages td a:focus { text-decoration: underline; }
-#unified-inbox .unified-messages td.unified-col-date span { -webkit-line-clamp: 2; font-variant-numeric: tabular-nums; }
-#unified-inbox .unified-messages td.unified-col-from span { -webkit-line-clamp: 3; }
-#unified-inbox .unified-messages td.unified-col-subject a { -webkit-line-clamp: 2; line-height: 1.35; }
-#unified-inbox .unified-messages td.unified-col-status span { display: inline-block; -webkit-line-clamp: unset; }
-#unified-inbox .unified-messages tr.selected td { background: var(--listing-selected-bg, #e8f1fa); }
-#unified-inbox .unified-messages tr.selected td a { font-weight: 700; }
-
-#unified-inbox .unified-inbox-pagination {
-    position: sticky;
-    bottom: 0;
-    padding: .6rem .65rem;
-    border-top: 1px solid var(--border-color, #ddd);
-    background: var(--body-bg, #fff);
-    font-size: .85rem;
+    white-space: nowrap;
 }
 
-#unified-inbox .unified-reader-empty { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 1.5rem; box-sizing: border-box; }
-#unified-inbox .unified-reader-toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 1;
+.unified-elastic-messagelist .fromto .date {
+    flex-shrink: 0;
+    font-size: .76rem;
+    color: var(--text-secondary, #6c757d);
+    font-variant-numeric: tabular-nums;
+}
+
+.unified-elastic-messagelist .subject-text {
+    font-size: .92rem;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.unified-row-origin {
+    font-size: .75rem;
+    color: var(--text-secondary, #6c757d);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.unified-empty-list {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--text-secondary, #6c757d);
+    font-size: .9rem;
+}
+
+.unified-elastic-list .footer.pagenav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .5rem .75rem;
+    border-top: 1px solid var(--border-color, #e0e0e0);
+    font-size: .82rem;
+}
+
+.unified-elastic-content .toolbar.menu {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: .35rem;
-    padding: .55rem .9rem;
-    border-bottom: 1px solid var(--border-color, #ddd);
-    background: var(--body-bg, #fff);
+    padding: .35rem .5rem;
+}
+
+.unified-inline-form {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    margin: 0;
+}
+
+.unified-inline-form select {
+    padding: .25rem .4rem;
+    border: 1px solid var(--border-color, #ccc);
+    border-radius: .25rem;
     font-size: .82rem;
 }
-#unified-inbox .unified-inline-form { display: inline-flex; align-items: center; gap: .25rem; margin: 0; }
-#unified-inbox .unified-inline-form select { padding: .2rem .35rem; border: 1px solid var(--border-color, #ccc); border-radius: .25rem; font-size: .8rem; }
-#unified-inbox .unified-reader-message { padding: 1rem 1.25rem 2rem; min-width: 0; }
-#unified-inbox .unified-reader-message > h2 {
+
+.unified-reader-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 60vh;
+    padding: 2rem;
+    text-align: center;
+}
+
+.unified-reader-message {
+    padding: 1.15rem 1.4rem 2rem;
+}
+
+.unified-reader-message > h2.subject {
     margin: 0 0 .85rem;
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     font-weight: 600;
     line-height: 1.35;
-    overflow-wrap: anywhere;
 }
-#unified-inbox .unified-message-body { min-width: 0; overflow-wrap: anywhere; font-size: .92rem; line-height: 1.5; }
-#unified-inbox .unified-message-plain { white-space: normal; line-height: 1.55; }
-#unified-inbox .unified-message-html {
+
+.unified-message-meta {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr);
+    gap: .35rem .85rem;
+    margin: 0 0 1rem;
+    padding-bottom: .85rem;
+    border-bottom: 1px solid var(--border-color, #e0e0e0);
+    font-size: .875rem;
+}
+
+.unified-message-meta dt { font-weight: 600; color: var(--text-secondary, #6c757d); }
+.unified-message-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+.unified-message-html {
     max-width: 100%;
     overflow-x: auto;
-    color: var(--text-color, #222);
-    font-family: Arial, Helvetica, sans-serif;
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     overflow-wrap: anywhere;
 }
-#unified-inbox .unified-message-html img { max-width: 100% !important; height: auto !important; }
-#unified-inbox .unified-message-html table { max-width: 100% !important; }
-#unified-inbox .unified-message-html pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-#unified-inbox .unified-message-html p { max-width: 100%; margin-block: .55em; }
-#unified-inbox .unified-message-html iframe,
-#unified-inbox .unified-message-html video,
-#unified-inbox .unified-message-html object,
-#unified-inbox .unified-message-html embed { max-width: 100%; }
+.unified-message-html img { max-width: 100% !important; height: auto !important; }
+.unified-message-html table { max-width: 100% !important; }
+.unified-message-html p { max-width: 100%; margin-block: .55em; }
 
-/* Phase 4 reply composer */
-#unified-inbox .unified-reply-wrap { max-width: 56rem; }
-#unified-inbox .unified-reply-grid { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .75rem; }
-#unified-inbox .unified-reply-grid label { display: grid; grid-template-columns: 5rem 1fr; align-items: center; gap: .5rem; font-size: .875rem; }
-#unified-inbox .unified-reply-grid input { width: 100%; padding: .4rem .55rem; border: 1px solid var(--border-color, #ccc); border-radius: .25rem; box-sizing: border-box; }
-#unified-inbox .unified-reply-body textarea { width: 100%; padding: .6rem; border: 1px solid var(--border-color, #ccc); border-radius: .25rem; font-family: inherit; font-size: .9rem; box-sizing: border-box; }
-#unified-inbox .unified-reply-actions { margin-top: .75rem; display: flex; gap: .5rem; }
-
-#unified-inbox > .hint { flex: 0 0 auto; margin: .35rem 0 0; font-size: .75rem; }
-
-@media (max-width: 1050px) {
-    #unified-inbox.unified-inbox-app { height: calc(100vh - 165px); }
-    #unified-inbox .unified-inbox-layout { grid-template-columns: minmax(16rem, 42%) minmax(0, 1fr); }
-}
-
-@media (max-width: 760px) {
-    #unified-inbox.unified-inbox-app { height: calc(100vh - 145px); min-height: 420px; padding: .5rem; }
-    #unified-inbox .unified-inbox-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(9rem, 36%) minmax(0, 1fr); gap: .5rem; }
-    #unified-inbox .unified-inbox-list-pane,
-    #unified-inbox .unified-inbox-reader-pane { min-height: 0; }
-    #unified-inbox .unified-reader-message { padding: .85rem; }
-}
-
-@media (max-height: 600px) {
-    #unified-inbox.unified-inbox-app { height: calc(100vh - 125px); min-height: 300px; }
-}
+/* Reply panel inside #layout-content */
+.unified-reply-wrap { padding: 1.25rem 1.4rem; max-width: 56rem; }
+.unified-reply-grid { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .75rem; }
+.unified-reply-grid label { display: grid; grid-template-columns: 5rem 1fr; align-items: center; gap: .5rem; font-size: .875rem; }
+.unified-reply-grid input { width: 100%; padding: .4rem .55rem; border: 1px solid var(--border-color, #ccc); border-radius: .25rem; box-sizing: border-box; }
+.unified-reply-body textarea { width: 100%; padding: .65rem; border: 1px solid var(--border-color, #ccc); border-radius: .25rem; font-family: inherit; font-size: .9rem; box-sizing: border-box; }
+.unified-reply-actions { margin-top: .75rem; display: flex; gap: .5rem; }
